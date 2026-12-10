@@ -65,6 +65,7 @@ function slug(s) {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'routine';
 }
+function userTag(id) { return `<span class="who who-${esc(id)}">${esc(userName(id))}</span>`; }
 function userName(id) { return (USERS.find(u => u.id === id) || {}).name || id; }
 function recordId(userId, routineId, date) { return `${userId}__${routineId}__${date}`; }
 function activeRoutines() { return state.routines.filter(r => !r.archived); }
@@ -281,15 +282,16 @@ function renderHistory() {
   // stats
   $('#hStats').innerHTML = users.map(u => {
     const mine = recs.filter(x => x.userId === u);
-    const prefix = users.length > 1 ? userName(u) + ' · ' : '';
+    const prefix = users.length > 1 ? userTag(u) + ' · ' : '';
+    const ucls = users.length > 1 ? ' u-' + u : '';
     return r.metrics.map(m => {
       const vals = mine.map(x => x.values[m.key]).filter(v => v != null);
       const best = vals.length ? Math.max(...vals) : null;
       const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
-      return `<div class="stat"><div class="k">${esc(prefix + m.label)}</div>
+      return `<div class="stat${ucls}"><div class="k">${prefix}${esc(m.label)}</div>
         <div class="v">${fmtNum(best)} <small>${esc(m.unit)} cao nhất</small></div>
         <div class="k">TB ${fmtNum(avg)} ${esc(m.unit)} · ${vals.length} lần</div></div>`;
-    }).join('') + `<div class="stat"><div class="k">${esc(prefix)}Chuỗi ngày liên tiếp</div><div class="v">${streak(r.id, u)} <small>ngày</small></div></div>`;
+    }).join('') + `<div class="stat${ucls}"><div class="k">${prefix}Chuỗi ngày liên tiếp</div><div class="v">${streak(r.id, u)} <small>ngày</small></div></div>`;
   }).join('');
 
   // charts: small multiples, 1 per user, same y-scale
@@ -298,8 +300,8 @@ function renderHistory() {
   const firstDate = start || (recs[0]?.date ?? end);
   $('#hCharts').innerHTML = users.map(u => {
     const mine = recs.filter(x => x.userId === u);
-    return `<div class="card chart-card">
-      <h4>${esc(r.name)} — ${esc(userName(u))}</h4>
+    return `<div class="card chart-card u-${u}">
+      <h4>${esc(r.name)} — ${userTag(u)}</h4>
       <p class="cap">Số ${esc(r.metrics[0]?.unit || '')} mỗi ngày, ${start ? fmtDate(start) : fmtDate(firstDate)} – ${fmtDate(end)}</p>
       ${r.metrics.length > 1 ? `<div class="legend">${r.metrics.map((m, i) => `<span><i style="background:${seriesColor(i)}"></i>${esc(m.label)}</span>`).join('')}</div>` : ''}
       ${mine.length ? `<div class="chart" data-user="${u}"></div>` : `<div class="empty">Chưa có dữ liệu trong khoảng này.</div>`}
@@ -318,7 +320,7 @@ function renderHistory() {
       ${r.metrics.map(m => `<th class="num">${esc(m.label)} (${esc(m.unit)})</th>`).join('')}
       <th>Ghi chú</th><th></th></tr></thead><tbody>
       ${[...recs].reverse().map(x => `<tr>
-        <td>${weekday(x.date)} ${fmtDate(x.date, true)}</td>${showUser ? `<td>${esc(userName(x.userId))}</td>` : ''}
+        <td>${weekday(x.date)} ${fmtDate(x.date, true)}</td>${showUser ? `<td>${userTag(x.userId)}</td>` : ''}
         ${r.metrics.map(m => `<td class="num">${fmtNum(x.values[m.key])}</td>`).join('')}
         <td class="note">${esc(x.note || '')}</td>
         <td><button class="link-btn" data-edit="${esc(x.id)}">Sửa</button></td></tr>`).join('')}
@@ -509,6 +511,7 @@ function importData(file) {
 
 /* ---------- main render + events ---------- */
 function render() {
+  document.body.dataset.user = currentUser;
   renderUsers();
   $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === ui.tab));
   $$('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + ui.tab));

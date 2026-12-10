@@ -6,7 +6,10 @@
   --border: #e0cfae;
   --text-primary: #231a14;  /* mực tàu */
   --text-secondary: #6e5d4c;
-  --accent: #b3261e;        /* son đỏ */
+  --brand: #b3261e;         /* son đỏ — tiêu đề, con dấu */
+  --lia: #b5306e;           /* Lía: hồng mận */
+  --hiu: #1f7356;           /* Híu: xanh ngọc */
+  --accent: var(--hiu);
   --accent-ink: #fff6e6;
   --gold: #b8892b;
   --danger: #c0392b;
@@ -26,7 +29,10 @@
     --border: #3d2d20;
     --text-primary: #f3e7d3;
     --text-secondary: #b09a80;
-    --accent: #e0573f;
+    --brand: #e0573f;
+    --lia: #e5779f;
+    --hiu: #4cbf95;
+    --accent: var(--hiu);
     --accent-ink: #1a0f0a;
     --gold: #d6a84a;
     --danger: #eb6263;
@@ -64,13 +70,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .brand { display: flex; align-items: center; gap: 12px; }
 .brand h1 {
   font-family: "Ma Shan Zheng", "STKaiti", "KaiTi", "Kaiti SC", serif; font-weight: 400;
-  font-size: 34px; line-height: 1; margin: 0; letter-spacing: .08em; color: var(--accent);
+  font-size: 34px; line-height: 1; margin: 0; letter-spacing: .08em; color: var(--brand);
 }
 .seal {
   width: 44px; height: 44px; flex: none; display: grid; place-items: center;
-  background: var(--accent); color: var(--accent-ink); border-radius: 8px;
+  background: var(--brand); color: var(--accent-ink); border-radius: 8px;
   font-family: "Ma Shan Zheng", "STKaiti", "KaiTi", serif; font-size: 30px; line-height: 1;
-  box-shadow: inset 0 0 0 3px var(--accent), inset 0 0 0 4px var(--accent-ink);
+  box-shadow: inset 0 0 0 3px var(--brand), inset 0 0 0 4px var(--accent-ink);
   transform: rotate(-4deg);
 }
 .tagline { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
@@ -235,3 +241,19 @@ td .link-btn { font-size: 13px; padding: 2px 4px; }
   .metric { grid-template-columns: 1fr; }
   .metric .inputs { justify-content: flex-end; }
 }
+
+/* màu theo người */
+body[data-user="lia"] { --accent: var(--lia); }
+body[data-user="hiu"] { --accent: var(--hiu); }
+.users button[data-user="lia"]:not(.on) { color: var(--lia); }
+.users button[data-user="hiu"]:not(.on) { color: var(--hiu); }
+.users button[data-user="lia"].on { background: var(--lia); }
+.users button[data-user="hiu"].on { background: var(--hiu); }
+.who { font-weight: 700; white-space: nowrap; }
+.who::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; background: currentColor; }
+.who-lia { color: var(--lia); }
+.who-hiu { color: var(--hiu); }
+.stat.u-lia { border-top: 3px solid var(--lia); }
+.stat.u-hiu { border-top: 3px solid var(--hiu); }
+.chart-card.u-lia { border-left: 4px solid var(--lia); }
+.chart-card.u-hiu { border-left: 4px solid var(--hiu); }
