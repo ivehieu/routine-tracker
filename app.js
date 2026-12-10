@@ -2,7 +2,7 @@
  * Dữ liệu lưu trong máy (localStorage). Nếu điền API (Google Apps Script web app)
  * thì dữ liệu sẽ đồng bộ qua Google Sheet để 2 người xem chung.
  */
-const API = ''; // dán URL web app Apps Script vào đây, VD: 'https://script.google.com/macros/s/XXX/exec'
+const API = 'https://script.google.com/macros/s/AKfycbzVKul7fmjYBz95Ja0W8hWtwRdDX7RV9g1Nq7CI5oKFyClswPhFpmyCOFO5FxlarugFGA/exec'; // dán URL web app Apps Script vào đây, VD: 'https://script.google.com/macros/s/XXX/exec'
 
 const USERS = [
   { id: 'lia', name: 'Lía' },
@@ -27,6 +27,7 @@ const SERIES_VARS = ['--series-1', '--series-2', '--series-3', '--series-4'];
 const LS_KEY = 'routine-tracker-v1';
 const LS_USER = 'routine-tracker-user';
 const LS_QUEUE = 'routine-tracker-queue';
+const LS_SYNCED = 'routine-tracker-synced';
 
 /* ---------- state ---------- */
 let state = loadState();
@@ -87,15 +88,20 @@ async function apiPost(op) {
   return data;
 }
 
-async function flushQueue() {
-  if (!API || !queue.length) return;
-  setSync('Đang đồng bộ…');
-  while (queue.length) {
-    try { await apiPost(queue[0]); queue.shift(); saveQueue(); }
-    catch (e) { setSync('⚠ Chưa đồng bộ được (' + queue.length + ')'); return false; }
-  }
-  setSync('✓ Đã đồng bộ');
-  return true;
+let flushing = null;
+function flushQueue() {
+  if (!API || !queue.length) return Promise.resolve(true);
+  if (flushing) return flushing; // chỉ 1 vòng gửi chạy cùng lúc
+  flushing = (async () => {
+    setSync('Đang đồng bộ…');
+    while (queue.length) {
+      try { await apiPost(queue[0]); queue.shift(); saveQueue(); }
+      catch (e) { setSync('⚠ Chưa đồng bộ được (' + queue.length + ')'); return false; }
+    }
+    setSync('✓ Đã đồng bộ');
+    return true;
+  })().finally(() => { flushing = null; });
+  return flushing;
 }
 
 function enqueue(op) {
@@ -111,13 +117,18 @@ async function pullRemote() {
     const res = await fetch(API + (API.includes('?') ? '&' : '?') + 'action=all&t=' + Date.now());
     const data = await res.json();
     if (!data.ok) throw new Error(data.error);
-    if (!data.routines.length) {
-      // Sheet trống: đẩy routine hiện có lên
-      state.routines.forEach(r => enqueue({ action: 'upsertRoutine', item: r }));
-    } else {
-      state.routines = data.routines;
-    }
-    state.records = data.records;
+    // Lần đầu máy này đồng bộ: đẩy những gì chỉ có trên máy lên Sheet, không làm mất dữ liệu cũ
+    const firstSync = localStorage.getItem(LS_SYNCED) !== API;
+    const remoteRoutineIds = new Set(data.routines.map(r => r.id));
+    const remoteRecordIds = new Set(data.records.map(r => r.id));
+    const localOnlyRoutines = firstSync ? state.routines.filter(r => !remoteRoutineIds.has(r.id)) : [];
+    const localOnlyRecords = firstSync ? state.records.filter(r => !remoteRecordIds.has(r.id)) : [];
+    if (!data.routines.length && !localOnlyRoutines.length) localOnlyRoutines.push(...state.routines);
+    state.routines = data.routines.concat(localOnlyRoutines);
+    state.records = data.records.concat(localOnlyRecords);
+    localOnlyRoutines.forEach(r => enqueue({ action: 'upsertRoutine', item: r }));
+    localOnlyRecords.forEach(r => enqueue({ action: 'upsertRecord', item: r }));
+    localStorage.setItem(LS_SYNCED, API);
     saveState();
     setSync(queue.length ? '⚠ Chưa đồng bộ được (' + queue.length + ')' : '✓ Đã đồng bộ');
     render();
