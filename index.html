@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f5f2">
+<title>Routine Tracker · Lía & Híu</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>Routine Tracker</h1>
+    <span id="syncStatus" class="sync" title="Trạng thái đồng bộ"></span>
+  </div>
+  <div class="users" id="userSwitch" role="tablist" aria-label="Chọn người"></div>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-tab="log">Ghi kết quả</button>
+  <button class="tab" data-tab="history">Lịch sử</button>
+  <button class="tab" data-tab="routines">Routine</button>
+</nav>
+
+<main>
+  <!-- GHI KẾT QUẢ -->
+  <section id="tab-log" class="panel active">
+    <div class="row date-row">
+      <button class="icon-btn" id="prevDay" aria-label="Ngày trước">‹</button>
+      <input type="date" id="logDate">
+      <button class="icon-btn" id="nextDay" aria-label="Ngày sau">›</button>
+      <button class="link-btn" id="todayBtn">Hôm nay</button>
+    </div>
+    <div id="logCards"></div>
+  </section>
+
+  <!-- LỊCH SỬ -->
+  <section id="tab-history" class="panel">
+    <div class="filters">
+      <select id="hRoutine" aria-label="Routine"></select>
+      <div class="seg" id="hWho">
+        <button data-v="me" class="on">Tôi</button>
+        <button data-v="both">Cả hai</button>
+      </div>
+      <div class="seg" id="hRange">
+        <button data-v="7">7 ngày</button>
+        <button data-v="30" class="on">30 ngày</button>
+        <button data-v="90">90 ngày</button>
+        <button data-v="all">Tất cả</button>
+      </div>
+    </div>
+    <div id="hStats" class="stats"></div>
+    <div id="hCharts"></div>
+    <h3 class="sub">Bảng ghi</h3>
+    <div id="hTable" class="table-wrap"></div>
+  </section>
+
+  <!-- ROUTINE -->
+  <section id="tab-routines" class="panel">
+    <div id="routineList"></div>
+    <button class="btn primary wide" id="newRoutineBtn">+ Tạo routine mới</button>
+
+    <form id="routineForm" class="card form hidden">
+      <h3 id="rfTitle">Routine mới</h3>
+      <label>Tên routine
+        <input id="rfName" required placeholder="VD: Plank, Hít đất, Đứng 1 chân…">
+      </label>
+      <label>Mô tả / cách làm
+        <textarea id="rfDesc" rows="2" placeholder="Ghi chú cách thực hiện"></textarea>
+      </label>
+      <div class="metrics-head">
+        <span>Chỉ số ghi mỗi ngày</span>
+        <button type="button" class="link-btn" id="rfAddMetric">+ Thêm chỉ số</button>
+      </div>
+      <div id="rfMetrics"></div>
+      <label class="check"><input type="checkbox" id="rfTimer" checked> Có nút bấm giờ cho chỉ số tính bằng giây</label>
+      <div class="row end">
+        <button type="button" class="btn" id="rfCancel">Huỷ</button>
+        <button type="submit" class="btn primary">Lưu routine</button>
+      </div>
+    </form>
+
+    <details class="card about">
+      <summary>Dữ liệu &amp; đồng bộ</summary>
+      <p id="syncInfo"></p>
+      <div class="row">
+        <button class="btn" id="exportBtn">Tải file sao lưu (.json)</button>
+        <label class="btn">Nhập file sao lưu<input type="file" id="importFile" accept="application/json" hidden></label>
+      </div>
+    </details>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
