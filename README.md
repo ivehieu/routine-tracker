@@ -23,3 +23,6 @@ Lưu ý: ai có link web app đều đọc/ghi được dữ liệu routine — 
 ```bash
 python3 -m http.server 8090
 ```
+
+## Cập nhật
+Chạy `./bump.sh` trước mỗi lần push để trình duyệt tải bản mới (tránh dùng file cũ trong cache).
