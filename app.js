@@ -692,6 +692,16 @@ $('#importFile').addEventListener('change', e => { if (e.target.files[0]) import
 let resizeT; window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (ui.tab === 'history') renderHistory(); if (ui.tab === 'progress') renderProgress(); }, 200); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pullRemote(); });
 
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  localStorage.setItem('rt-theme', t);
+  $('#themeBtn').textContent = t === 'dark' ? '☀️' : '🌙';
+  $('meta[name=theme-color]').content = t === 'dark' ? '#140f0c' : '#fff5e8';
+  if (ui.tab === 'progress' || ui.tab === 'history') render();
+}
+$('#themeBtn').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+applyTheme(document.documentElement.dataset.theme || 'light');
+
 render();
 pullRemote();
 checkForUpdate();

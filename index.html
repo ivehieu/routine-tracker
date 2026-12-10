@@ -10,7 +10,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&text=%E9%87%91%E9%B8%A1%E7%8B%AC%E7%AB%8B%E5%8D%B0&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif:wght@600;700&display=swap">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='10' fill='%23b3261e'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='%23f7efe0' font-family='serif'%3E%E9%B8%A1%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=202612110038">
+<script>document.documentElement.dataset.theme = localStorage.getItem('rt-theme') || 'light';</script>
+<link rel="stylesheet" href="style.css?v=202612110042">
 </head>
 <body>
 <header class="top">
@@ -21,7 +22,10 @@
       <div class="tagline">Routine của Lía &amp; Híu · <span id="syncStatus" class="sync" title="Trạng thái đồng bộ"></span></div>
     </div>
   </div>
-  <div class="users" id="userSwitch" role="tablist" aria-label="Chọn người"></div>
+  <div class="top-right">
+    <div class="users" id="userSwitch" role="tablist" aria-label="Chọn người"></div>
+    <button class="theme-btn" id="themeBtn" aria-label="Đổi giao diện sáng/tối"></button>
+  </div>
 </header>
 
 <nav class="tabs" role="tablist">
@@ -115,6 +119,6 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=202612110038"></script>
+<script src="app.js?v=202612110042"></script>
 </body>
 </html>
