@@ -34,7 +34,7 @@ let state = loadState();
 let currentUser = localStorage.getItem(LS_USER) || 'hiu';
 let queue = JSON.parse(localStorage.getItem(LS_QUEUE) || '[]');
 let editingRoutineId = null;
-const ui = { tab: 'log', date: todayStr(), hRoutine: null, hWho: 'me', hRange: '30' };
+const ui = { tab: 'progress', pRange: '30', date: todayStr(), hRoutine: null, hWho: 'me', hRange: '30' };
 
 function loadState() {
   try {
@@ -308,8 +308,13 @@ function renderHistory() {
     </div>`;
   }).join('');
   users.forEach(u => {
-    const el = $(`.chart[data-user="${u}"]`);
-    if (el) drawChart(el, r, recs.filter(x => x.userId === u), firstDate, end, yMax);
+    const el = $(`#hCharts .chart[data-user="${u}"]`);
+    if (!el) return;
+    const mine = recs.filter(x => x.userId === u);
+    drawChart(el, r.metrics.map((mt, i) => ({
+      label: mt.label, color: seriesColor(i), unit: mt.unit,
+      points: mine.map(x => ({ date: x.date, value: x.values[mt.key], note: x.note })),
+    })), firstDate, end, yMax);
   });
 
   // table
@@ -347,7 +352,8 @@ function dayDiff(a, b) {
   return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
 }
 
-function drawChart(el, routine, recs, startDate, endDate, yMax) {
+/* series: [{ label, color, unit, points: [{ date, value, note }] }] */
+function drawChart(el, series, startDate, endDate, yMax) {
   const W = Math.max(300, Math.round(el.clientWidth || 700)), H = W < 500 ? 200 : 240, m = { t: 12, r: W < 500 ? 92 : 100, b: 26, l: 36 };
   const iw = W - m.l - m.r, ih = H - m.t - m.b;
   const span = Math.max(1, dayDiff(startDate, endDate));
@@ -355,50 +361,48 @@ function drawChart(el, routine, recs, startDate, endDate, yMax) {
   const y = v => m.t + ih - (v / yMax) * ih;
   const ticks = [0, .25, .5, .75, 1].map(f => f * yMax);
 
-  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ ${esc(routine.name)}">`;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Biểu đồ ${esc(series.map(s => s.label).join(', '))}">`;
   svg += '<g class="axis">' + ticks.map(t => `<line class="${t === 0 ? 'baseline' : 'gridline'}" x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/>
     <text x="${m.l - 6}" y="${y(t) + 4}" text-anchor="end">${fmtNum(t)}</text>`).join('');
-  // x labels: start, mid, end
   const xl = span <= 1 ? [startDate, endDate] : [startDate, shiftDate(startDate, Math.round(span / 2)), endDate];
   svg += xl.map((d, i) => `<text x="${x(d)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === xl.length - 1 ? 'end' : 'middle'}">${fmtDate(d)}</text>`).join('') + '</g>';
 
-  // lines + labels; avoid end-label collisions
   const ends = [];
-  routine.metrics.forEach((mt, i) => {
-    const pts = recs.filter(r => r.values[mt.key] != null).map(r => [x(r.date), y(r.values[mt.key]), r.values[mt.key]]);
+  series.forEach(s => {
+    const pts = s.points.filter(p => p.value != null).map(p => [x(p.date), y(p.value), p.value]);
     if (!pts.length) return;
-    const col = seriesColor(i);
-    if (pts.length > 1) svg += `<polyline fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}"/>`;
+    if (pts.length > 1) svg += `<polyline fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}"/>`;
     const r0 = pts.length > 40 ? 3 : 4;
-    svg += pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${r0}" fill="${col}" stroke="var(--surface-1)" stroke-width="2"/>`).join('');
+    svg += pts.map(p => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${r0}" fill="${s.color}" stroke="var(--surface-1)" stroke-width="2"/>`).join('');
     const last = pts[pts.length - 1];
-    ends.push({ y: last[1], x: last[0], text: `${mt.label} ${fmtNum(last[2])}` });
+    ends.push({ y: last[1], text: `${s.label} ${fmtNum(last[2])}` });
   });
   ends.sort((a, b) => a.y - b.y);
   for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
   svg += ends.map(e => `<text class="endlabel" x="${W - m.r + 8}" y="${e.y + 4}">${esc(e.text)}</text>`).join('');
-  svg += `<line class="cross" id="cross" x1="0" x2="0" y1="${m.t}" y2="${m.t + ih}" style="display:none"/>`;
+  svg += `<line class="cross" x1="0" x2="0" y1="${m.t}" y2="${m.t + ih}" style="display:none"/>`;
   svg += `<rect x="${m.l}" y="0" width="${iw}" height="${H}" fill="transparent" class="hit"/></svg><div class="tip"></div>`;
   el.innerHTML = svg;
 
-  // hover / touch tooltip: snap to nearest recorded date
-  const svgEl = el.querySelector('svg'), tip = el.querySelector('.tip'), cross = el.querySelector('#cross');
-  const dates = recs.map(r => r.date);
+  // hover / touch: snap to nearest date that has any value
+  const svgEl = el.querySelector('svg'), tip = el.querySelector('.tip'), cross = el.querySelector('.cross');
+  const dates = [...new Set(series.flatMap(s => s.points.filter(p => p.value != null).map(p => p.date)))].sort();
   const move = ev => {
     const pt = ev.touches ? ev.touches[0] : ev;
     const box = svgEl.getBoundingClientRect();
     const vx = (pt.clientX - box.left) / box.width * W;
-    let best = null, bd = Infinity;
-    dates.forEach((d, i) => { const dx = Math.abs(x(d) - vx); if (dx < bd) { bd = dx; best = i; } });
-    if (best == null) return;
-    const rec = recs[best], cx = x(rec.date);
+    let d = null, bd = Infinity;
+    dates.forEach(dt => { const dx = Math.abs(x(dt) - vx); if (dx < bd) { bd = dx; d = dt; } });
+    if (!d) return;
+    const cx = x(d);
     cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.style.display = '';
-    tip.innerHTML = `<b>${weekday(rec.date)} ${fmtDate(rec.date, true)}</b>` + routine.metrics.map((mt, i) =>
-      `<div><i style="background:${seriesColor(i)}"></i>${esc(mt.label)}: <b style="display:inline">${fmtNum(rec.values[mt.key])}</b> ${esc(mt.unit)}</div>`).join('') +
-      (rec.note ? `<div style="color:var(--text-secondary)">${esc(rec.note)}</div>` : '');
+    tip.innerHTML = `<b>${weekday(d)} ${fmtDate(d, true)}</b>` + series.map(s => {
+      const p = s.points.find(q => q.date === d);
+      return `<div><i style="background:${s.color}"></i>${esc(s.label)}: <b style="display:inline">${fmtNum(p?.value)}</b> ${p?.value != null ? esc(s.unit) : ''}</div>`;
+    }).join('') + series.map(s => s.points.find(q => q.date === d)?.note).filter(Boolean).map(n => `<div style="color:var(--text-secondary)">${esc(n)}</div>`).join('');
     tip.style.display = 'block';
     const px = cx / W * box.width;
-    tip.style.left = Math.min(Math.max(px, 70), box.width - 70) + 'px';
+    tip.style.left = Math.min(Math.max(px, 80), box.width - 80) + 'px';
     tip.style.top = (m.t / H * box.height) + 'px';
   };
   const leave = () => { tip.style.display = 'none'; cross.style.display = 'none'; };
@@ -407,6 +411,79 @@ function drawChart(el, routine, recs, startDate, endDate, yMax) {
   svgEl.addEventListener('touchmove', move, { passive: true });
   svgEl.addEventListener('mouseleave', leave);
   svgEl.addEventListener('touchend', () => setTimeout(leave, 1500));
+}
+
+/* ---------- render: progress (tổng quan cả hai) ---------- */
+function rangeStart(range, end) { return range === 'all' ? null : shiftDate(end, -(Number(range) - 1)); }
+function avgOf(vals) { return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null; }
+
+function renderProgress() {
+  $$('#pRange button').forEach(b => b.classList.toggle('on', b.dataset.v === ui.pRange));
+  const end = todayStr();
+  const start = rangeStart(ui.pRange, end);
+  const days = start ? dayDiff(start, end) + 1 : null;
+  const prevStart = start ? shiftDate(start, -days) : null, prevEnd = start ? shiftDate(start, -1) : null;
+  const list = activeRoutines();
+  if (!list.length) { $('#pBody').innerHTML = '<div class="card empty">Chưa có routine nào.</div>'; return; }
+
+  let html = '';
+  const charts = [];
+  list.forEach((r, ri) => {
+    const recs = state.records.filter(x => x.routineId === r.id).sort((a, b) => a.date.localeCompare(b.date));
+    const inRange = recs.filter(x => !start || x.date >= start);
+    const firstDate = start || (inRange[0]?.date ?? end);
+    const nDays = days || dayDiff(firstDate, end) + 1;
+
+    html += `<section class="routine-block"><h3 class="sub">${esc(r.name)}</h3><div class="overview">`;
+    html += USERS.map(u => {
+      const mine = inRange.filter(x => x.userId === u.id);
+      const prev = start ? recs.filter(x => x.userId === u.id && x.date >= prevStart && x.date <= prevEnd) : [];
+      const today = recs.find(x => x.userId === u.id && x.date === end);
+      const rows = r.metrics.map(mt => {
+        const vals = mine.map(x => x.values[mt.key]).filter(v => v != null);
+        const avg = avgOf(vals), best = vals.length ? Math.max(...vals) : null;
+        const pavg = avgOf(prev.map(x => x.values[mt.key]).filter(v => v != null));
+        let delta = '';
+        if (avg != null && pavg != null) {
+          const d = avg - pavg;
+          delta = `<span class="delta ${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${fmtNum(Math.abs(d))}</span>`;
+        }
+        return `<tr><td>${esc(mt.label)}</td><td class="num"><b>${fmtNum(avg)}</b> ${delta}</td><td class="num">${fmtNum(best)}</td></tr>`;
+      }).join('');
+      return `<div class="ov-card u-${u.id}">
+        <div class="ov-head">${userTag(u.id)}<span class="today ${today ? 'yes' : ''}">${today ? '✓ Hôm nay đã tập' : 'Hôm nay chưa tập'}</span></div>
+        <div class="ov-kpis">
+          <div><div class="v">${mine.length}<small>/${nDays}</small></div><div class="k">buổi tập</div></div>
+          <div><div class="v">${streak(r.id, u.id)}</div><div class="k">ngày liên tiếp</div></div>
+        </div>
+        <table class="ov-table"><thead><tr><th></th><th class="num">TB (${esc(r.metrics[0]?.unit || '')})</th><th class="num">Cao nhất</th></tr></thead><tbody>${rows}</tbody></table>
+      </div>`;
+    }).join('');
+    html += `</div>`;
+    if (start) html += `<p class="cap">▲▼ so với ${days} ngày trước đó.</p>`;
+
+    // chart per metric, Lía vs Híu
+    const allVals = inRange.flatMap(x => r.metrics.map(mt => x.values[mt.key])).filter(v => v != null);
+    const yMax = niceMax(allVals.length ? Math.max(...allVals) : 10);
+    r.metrics.forEach((mt, mi) => {
+      const id = `p-${ri}-${mi}`;
+      const series = USERS.map(u => ({
+        label: u.name, color: `var(--${u.id})`, unit: mt.unit,
+        points: inRange.filter(x => x.userId === u.id).map(x => ({ date: x.date, value: x.values[mt.key], note: x.note })),
+      }));
+      const has = series.some(s => s.points.some(p => p.value != null));
+      html += `<div class="card chart-card">
+        <h4>${esc(mt.label)} — số ${esc(mt.unit)} mỗi ngày</h4>
+        <p class="cap">${fmtDate(firstDate)} – ${fmtDate(end)}</p>
+        <div class="legend">${USERS.map(u => `<span><i style="background:var(--${u.id})"></i>${esc(u.name)}</span>`).join('')}</div>
+        ${has ? `<div class="chart" id="${id}"></div>` : '<div class="empty">Chưa có dữ liệu trong khoảng này.</div>'}
+      </div>`;
+      if (has) charts.push({ id, series, firstDate, yMax });
+    });
+    html += '</section>';
+  });
+  $('#pBody').innerHTML = html;
+  charts.forEach(c => drawChart($('#' + c.id), c.series, c.firstDate, end, c.yMax));
 }
 
 /* ---------- render: routines ---------- */
@@ -515,6 +592,7 @@ function render() {
   renderUsers();
   $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === ui.tab));
   $$('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + ui.tab));
+  if (ui.tab === 'progress') renderProgress();
   if (ui.tab === 'log') renderLog();
   if (ui.tab === 'history') renderHistory();
   if (ui.tab === 'routines') renderRoutines();
@@ -547,6 +625,7 @@ document.addEventListener('click', ev => {
     return;
   }
   if (t.parentElement?.id === 'hWho') { ui.hWho = t.dataset.v; renderHistory(); return; }
+  if (t.parentElement?.id === 'pRange') { ui.pRange = t.dataset.v; renderProgress(); return; }
   if (t.parentElement?.id === 'hRange') { ui.hRange = t.dataset.v; renderHistory(); return; }
 });
 
@@ -561,7 +640,7 @@ $('#rfAddMetric').addEventListener('click', () => $('#rfMetrics').insertAdjacent
 $('#routineForm').addEventListener('submit', submitRoutine);
 $('#exportBtn').addEventListener('click', exportData);
 $('#importFile').addEventListener('change', e => { if (e.target.files[0]) importData(e.target.files[0]); e.target.value = ''; });
-let resizeT; window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (ui.tab === 'history') renderHistory(); }, 200); });
+let resizeT; window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (ui.tab === 'history') renderHistory(); if (ui.tab === 'progress') renderProgress(); }, 200); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pullRemote(); });
 
 render();
