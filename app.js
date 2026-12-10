@@ -73,6 +73,27 @@ function getRoutine(id) { return state.routines.find(r => r.id === id); }
 function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
 function seriesColor(i) { return `var(${SERIES_VARS[i % SERIES_VARS.length]})`; }
 
+function celebrate() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = document.createElement('canvas'); c.id = 'confetti'; document.body.appendChild(c);
+  const dpr = devicePixelRatio || 1, W = innerWidth, H = innerHeight;
+  c.width = W * dpr; c.height = H * dpr; const ctx = c.getContext('2d'); ctx.scale(dpr, dpr);
+  const cs = getComputedStyle(document.documentElement);
+  const colors = ['--brand', '--lia', '--hiu', '--streak', '--pr', '--success'].map(v => cs.getPropertyValue(v).trim());
+  const ps = Array.from({ length: 140 }, () => ({
+    x: W / 2 + (Math.random() - .5) * 80, y: H * .35, vx: (Math.random() - .5) * 14, vy: -Math.random() * 14 - 4,
+    r: Math.random() * Math.PI, vr: (Math.random() - .5) * .3, w: 6 + Math.random() * 6, h: 4 + Math.random() * 4,
+    col: colors[Math.floor(Math.random() * colors.length)],
+  }));
+  const t0 = performance.now();
+  (function frame(t) {
+    ctx.clearRect(0, 0, W, H);
+    ps.forEach(p => { p.vy += .35; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.col; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); ctx.restore(); });
+    if (t - t0 < 2600) requestAnimationFrame(frame); else c.remove();
+  })(t0);
+}
+
 let toastTimer;
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -174,14 +195,16 @@ function renderLog() {
   $('#logCards').innerHTML = list.map(r => {
     const rec = state.records.find(x => x.id === recordId(currentUser, r.id, ui.date));
     const best = bestOf(r, currentUser);
+    const st = streak(r.id, currentUser);
+    const isToday = ui.date === todayStr();
     return `
     <div class="card" data-routine="${esc(r.id)}">
-      <h3>${esc(r.name)}${rec ? '<span class="done-tag">✓ Đã ghi</span>' : ''}</h3>
+      <h3>${esc(r.name)}<span class="streak-chip ${st ? '' : 'off'}" title="Chuỗi ngày liên tiếp">🔥 ${st}</span>${rec ? '<span class="done-tag">✓ Đã ghi</span>' : ''}</h3>
       ${r.desc ? `<p class="desc">${esc(r.desc)}</p>` : ''}
       ${r.metrics.map((m, i) => `
         <div class="metric">
           <div class="label"><span class="swatch" style="background:${seriesColor(i)}"></span>${esc(m.label)}
-            ${best[m.key] != null ? `<span class="hint">· kỷ lục ${fmtNum(best[m.key])} ${esc(m.unit)}</span>` : ''}</div>
+            ${best[m.key] != null ? `<span class="hint">· 🏆 ${fmtNum(best[m.key])} ${esc(m.unit)}</span>` : ''}</div>
           <div class="inputs">
             ${m.timer ? `<button type="button" class="timer-btn" data-timer="${esc(r.id)}|${esc(m.key)}">⏱ Bấm giờ</button>` : ''}
             <input type="number" inputmode="decimal" min="0" step="0.1" data-key="${esc(m.key)}" value="${rec && rec.values[m.key] != null ? rec.values[m.key] : ''}" aria-label="${esc(m.label)}">
@@ -190,7 +213,7 @@ function renderLog() {
         </div>`).join('')}
       <input class="note-input" data-note placeholder="Ghi chú (tuỳ chọn)" value="${esc(rec?.note || '')}">
       <div class="actions">
-        <span class="meta">${rec ? 'Cập nhật ' + new Date(rec.updatedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : `${weekday(ui.date)}, ${fmtDate(ui.date, true)}`}</span>
+        <span class="meta">${isToday && !rec ? `<span class="motivate">${st ? `Ghi hôm nay để lên 🔥 ${st + 1} ngày!` : 'Bắt đầu chuỗi mới hôm nay! 💪'}</span>` : rec ? 'Cập nhật ' + new Date(rec.updatedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : `${weekday(ui.date)}, ${fmtDate(ui.date, true)}`}</span>
         <div class="row">
           ${rec ? `<button class="btn small danger" data-del="${esc(rec.id)}">Xoá</button>` : ''}
           <button class="btn primary" data-save="${esc(r.id)}">${rec ? 'Cập nhật' : 'Lưu kết quả'}</button>
@@ -251,13 +274,25 @@ function saveFromCard(routineId) {
   if (!any) { toast('Nhập ít nhất 1 chỉ số'); return; }
   const id = recordId(currentUser, routineId, ui.date);
   const prev = state.records.find(x => x.id === id);
+  const prevBest = {};
+  state.records.filter(x => x.routineId === routineId && x.userId === currentUser && x.id !== id).forEach(x =>
+    r.metrics.forEach(m => { const v = x.values[m.key]; if (v != null && (prevBest[m.key] == null || v > prevBest[m.key])) prevBest[m.key] = v; }));
+  const prs = r.metrics.filter(m => values[m.key] != null && prevBest[m.key] != null && values[m.key] > prevBest[m.key]);
   upsertRecord({
     id, userId: currentUser, routineId, date: ui.date, values,
     note: card.querySelector('[data-note]').value.trim(),
     createdAt: prev?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString(),
   });
-  toast(`Đã lưu cho ${userName(currentUser)} · ${fmtDate(ui.date)}`);
   render();
+  const st = streak(routineId, currentUser);
+  if (prs.length) {
+    celebrate();
+    toast(`🏆 Kỷ lục mới! ${prs.map(m => `${m.label} ${fmtNum(values[m.key])}${m.unit === 'giây' ? 's' : ' ' + m.unit}`).join(' · ')}`);
+  } else if (ui.date === todayStr() && !prev && st > 1) {
+    toast(`🔥 Chuỗi ${st} ngày! Giỏi lắm ${userName(currentUser)}!`);
+  } else {
+    toast(`✓ Đã lưu cho ${userName(currentUser)} · ${fmtDate(ui.date)}`);
+  }
 }
 
 /* ---------- render: history ---------- */
@@ -339,6 +374,17 @@ function streak(routineId, userId) {
   let n = 0;
   while (dates.has(d)) { n++; d = shiftDate(d, -1); }
   return n;
+}
+
+function weekStrip(routineId, userId) {
+  const done = new Set(state.records.filter(x => x.routineId === routineId && x.userId === userId).map(x => x.date));
+  const end = todayStr();
+  let cells = '';
+  for (let i = 6; i >= 0; i--) {
+    const d = shiftDate(end, -i);
+    cells += `<div><div class="d">${i === 0 ? 'Nay' : weekday(d)}</div><div class="c ${done.has(d) ? 'on' : ''} ${i === 0 ? 'today' : ''}" title="${fmtDate(d, true)}">✓</div></div>`;
+  }
+  return `<div class="week" aria-label="7 ngày gần nhất">${cells}</div>`;
 }
 
 function niceMax(v) {
@@ -439,6 +485,7 @@ function renderProgress() {
       const mine = inRange.filter(x => x.userId === u.id);
       const prev = start ? recs.filter(x => x.userId === u.id && x.date >= prevStart && x.date <= prevEnd) : [];
       const today = recs.find(x => x.userId === u.id && x.date === end);
+      const st = streak(r.id, u.id);
       const rows = r.metrics.map(mt => {
         const vals = mine.map(x => x.values[mt.key]).filter(v => v != null);
         const avg = avgOf(vals), best = vals.length ? Math.max(...vals) : null;
@@ -448,14 +495,16 @@ function renderProgress() {
           const d = avg - pavg;
           delta = `<span class="delta ${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '▲' : '▼'} ${fmtNum(Math.abs(d))}</span>`;
         }
-        return `<tr><td>${esc(mt.label)}</td><td class="num"><b>${fmtNum(avg)}</b> ${delta}</td><td class="num">${fmtNum(best)}</td></tr>`;
+        return `<tr><td>${esc(mt.label)}</td><td class="num"><b>${fmtNum(avg)}</b> ${delta}</td><td class="num">${best != null ? '🏆 ' : ''}${fmtNum(best)}</td></tr>`;
       }).join('');
       return `<div class="ov-card u-${u.id}">
-        <div class="ov-head">${userTag(u.id)}<span class="today ${today ? 'yes' : ''}">${today ? '✓ Hôm nay đã tập' : 'Hôm nay chưa tập'}</span></div>
-        <div class="ov-kpis">
-          <div><div class="v">${mine.length}<small>/${nDays}</small></div><div class="k">buổi tập</div></div>
-          <div><div class="v">${streak(r.id, u.id)}</div><div class="k">ngày liên tiếp</div></div>
+        <div class="ov-head">${userTag(u.id)}<span class="today ${today ? 'yes' : ''}">${today ? '✓ Hôm nay đã tập' : st ? '⚡ Tập để giữ chuỗi!' : '⚡ Bắt đầu hôm nay!'}</span></div>
+        <div class="ov-hero">
+          <div class="flame ${st ? '' : 'off'}" title="Chuỗi ngày tập liên tiếp"><span class="ico">🔥</span><span class="n">${st}</span><span class="k">ngày<br>liên tiếp</span></div>
+          <div class="sessions"><div class="k"><span>Buổi tập</span><span><b>${mine.length}</b>/${nDays}</span></div>
+            <div class="bar"><i style="width:${Math.min(100, Math.round(mine.length / nDays * 100))}%"></i></div></div>
         </div>
+        ${weekStrip(r.id, u.id)}
         <table class="ov-table"><thead><tr><th></th><th class="num">TB (${esc(r.metrics[0]?.unit || '')})</th><th class="num">Cao nhất</th></tr></thead><tbody>${rows}</tbody></table>
       </div>`;
     }).join('');
@@ -645,3 +694,18 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 render();
 pullRemote();
+checkForUpdate();
+
+/* GitHub Pages cache index.html ~10 phút: tự kiểm tra bản mới và tải lại */
+async function checkForUpdate() {
+  try {
+    const mine = (document.querySelector('script[src*="app.js"]')?.getAttribute('src').match(/v=(\d+)/) || [])[1];
+    if (!mine) return;
+    const html = await (await fetch(location.pathname + '?_=' + Date.now(), { cache: 'no-store' })).text();
+    const live = (html.match(/app\.js\?v=(\d+)/) || [])[1];
+    if (live && live !== mine && sessionStorage.getItem('rt-reloaded') !== live) {
+      sessionStorage.setItem('rt-reloaded', live);
+      location.replace(location.pathname + '?v=' + live);
+    }
+  } catch (e) {}
+}
